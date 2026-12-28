@@ -239,7 +239,8 @@ export default function MenuManagementPage() {
       setItems((prev) => prev.filter((item) => item.id !== id));
     } catch (error) {
       console.error(error);
-      alert(isAmharic ? 'እቃውን መሰረዝ አልተቻለም።' : 'Failed to delete menu item.');
+      const reason = error instanceof Error && error.message ? `\n\n${error.message}` : '';
+      alert((isAmharic ? 'እቃውን መሰረዝ አልተቻለም።' : 'Failed to delete menu item.') + reason);
     }
   }
 

@@ -62,7 +62,12 @@ export class JsonRepository {
       return [];
     }
 
-    return (data ?? []).map((item) => ({
+    // Archived ("deleted") items stay in the database for past orders only
+    const activeItems = (data ?? []).filter(
+      (item) => !item.archived
+    );
+
+    return activeItems.map((item) => ({
       id: item.id,
 
       categoryId:
@@ -573,25 +578,51 @@ export class JsonRepository {
 
   // =========================================================
   // DELETE MENU ITEM
+  //
+  // Archives the item instead of removing the row, because past
+  // orders reference it. Requires menu_items.archived (boolean).
   // =========================================================
 
   static async deleteMenuItem(
     id: string
   ): Promise<void> {
-    const { error } =
+    const { data, error } =
       await supabase
         .from('menu_items')
-        .delete()
-        .eq('id', id);
+        .update({
+          archived: true,
+          available: false,
+          updated_at:
+            new Date().toISOString(),
+        })
+        .eq('id', id)
+        .select('id');
 
     if (error) {
       console.error(
-        'Error deleting menu item from Supabase:',
+        'Error archiving menu item in Supabase:',
         error
       );
 
+      // Column has not been added to the database yet
+      if (
+        error.code === 'PGRST204' ||
+        error.code === '42703'
+      ) {
+        throw new Error(
+          'The "archived" column is missing from the menu_items table. Add it in Supabase, then try again.'
+        );
+      }
+
       throw new Error(
         `Failed to delete menu item: ${error.message}`
+      );
+    }
+
+    // Supabase reports no error when no row was changed
+    if (!data || data.length === 0) {
+      throw new Error(
+        'Menu item was not deleted: it no longer exists or the database did not allow the change.'
       );
     }
   }
